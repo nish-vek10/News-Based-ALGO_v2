@@ -1,0 +1,185 @@
+# config/config.yaml
+# ============================================================
+#  News-Based-Algo — Live Execution Configuration
+#
+#  All parameters aligned to locked backtest research values.
+#  Bar counts converted to minutes (S5 bars × 5s ÷ 60).
+#
+#  Structure:
+#    engine          — main loop settings
+#    source          — source account listener settings
+#    copier          — order execution settings
+#    strategy        — global strategy parameters (OIL + SP500)
+#    risk            — equity and position sizing
+#    asset_overrides — per-asset parameter overrides (GOLD)
+# ============================================================
+
+
+# ------------------------------------------------------------
+#  Engine — main loop cadence
+# ------------------------------------------------------------
+engine:
+  poll_interval_sec: 0.5            # How often the main loop polls for new source signals (seconds)
+
+
+# ------------------------------------------------------------
+#  Source — signal detection settings
+# ------------------------------------------------------------
+source:
+  history_lookback_minutes: 180     # How far back to look for source positions on startup
+  only_entry_deals: true
+
+
+# ------------------------------------------------------------
+#  Copier — order execution settings
+# ------------------------------------------------------------
+copier:
+  magic_number: 88002               # Unique magic number stamped on all bot orders
+  comment_prefix: "CP_"             # Prefix for all order comments (used for filtering)
+
+  order_deviation: 5                # Max slippage in points on all market-order sends
+
+  volume_mode: "RISK"               # FIXED | COPY | RISK
+  fixed_lot: 0.10                   # Used only when volume_mode = FIXED
+  volume_mult: 1.0                  # Scaling multiplier applied in COPY mode
+
+  # Dynamic SL/TP — set null to use the ATR + spread-aware calculation
+  # Only set these to a fixed integer if you want to override the dynamic model
+  sl_points: null
+  tp_points: null
+
+
+# ------------------------------------------------------------
+#  Strategy — GLOBAL parameters (applies to OIL + SP500)
+#  GOLD overrides are defined in asset_overrides below.
+# ------------------------------------------------------------
+strategy:
+
+  server_utc_offset_hours: 2        # Broker server UTC offset — used for position age calculations
+
+  signal_cooldown_sec: 300          # Per-asset cooldown — 300s = 5 minutes
+
+  # ── Exit mode ──────────────────────────────────────────────
+  # TRAIL_ONLY: chandelier trail manages all exits — TP leg is inactive
+  # tp_R retained as a reference value only; not used in TRAIL_ONLY mode
+  exit_mode: "TRAIL_ONLY"
+  tp_R: 4.0
+
+  # ── ATR — GLOBAL (OIL + SP500) ────────────────────────────
+  # Two-ATR architecture (Phase 5):
+  #   atr_period_sl — SLOW ATR used only for SL placement at entry.
+  #                   60 M1 bars = 1-hour context. Captures current session
+  #                   character without over-smoothing. Completely immune to
+  #                   the 15-second post-spike noise problem that caused 19
+  #                   premature OIL stop-outs. Does not affect monetary risk
+  #                   in RISK mode — wider SL simply reduces lot size.
+  #   atr_period    — FAST ATR used only for chandelier trailing.
+  #                   10 M1 bars = 10-minute context. Tight and responsive
+  #                   for locking profits once the trade is running.
+  atr_period_sl: 60                 # Slow ATR — SL placement only (60 M1 bars = 1-hour context)
+  atr_period: 10                    # Fast ATR — chandelier trailing only
+  atr_candles: 1440                 # Candles fetched for Wilder ATR initialisation (1 full day M1)
+  atr_limit_mult: 3.0               # Multiplier on fast ATR for limit offset base distance
+  atr_sl_mult: 3.5                  # Locked Stage C — multiplier applied to slow ATR for SL
+
+  impulse_mult: 1.0                 # Impulse proxy scaling (used in limit geometry)
+
+  # ── SL and spread floors — GLOBAL ─────────────────────────
+  # sl_spread_mult: 2.0 — locked Stage C (spread_mult_sl in backtest)
+  # spread_floor_mult: 1.0 — locked Stage B (minimum limit placement floor)
+  sl_spread_mult: 2.0
+  spread_floor_mult: 1.0
+  spread_floor_points: 0            # Additional fixed floor in points (0 = disabled)
+
+  # ── Limit order placement — GLOBAL (OIL + SP500) ──────────
+  # limit_fracs: [0.35, 0.55] locked Stage B
+  # limit_expiry_min: 300 S5 bars × 5s = 1500s = 25 min
+  # limit_cancel_after_min: aligned to expiry window
+  limit_fracs: [0.40, 0.75]
+  limit_expiry_min: 7
+  limit_cancel_after_min: 7
+
+  # ── Chandelier trailing stop — GLOBAL ─────────────────────
+  # chand_lb: 50 locked Stage D
+  # chand_mult: 1.5 locked Stage D
+  chand_lb: 50
+  chand_mult: 1.5
+
+  # ── Exit engine poll settings ──────────────────────────────
+  exit_poll_sec: 10                 # How often the exit engine runs (seconds)
+  trail_timeframe: "M1"             # Candle timeframe for ATR + chandelier (M1 only)
+  max_hold_min: null                # null = no forced time exit on any asset
+
+  # ── Trailing activation gates ──────────────────────────────
+  # trail_start_min:         no SL modifications in the first N minutes after entry
+  #                          gives post-news volatility time to settle before trailing
+  # trail_activate_R:        trail only begins once position reaches 1:1R profit
+  # trail_be_R:              SL is floored at break-even at the same 1:1R point
+  # breakeven_buffer_points: extra cushion above/below entry at BE (0 = exact entry)
+  # min_sl_step_points:      minimum SL movement to suppress micro-modification spam
+  # breather_min:            6 S5 bars × 5s = 30s = 0.5 min between trail attempts
+  trail_start_min: 5.0
+  trail_activate_R: 1.0
+  trail_be_R: 1.0
+  breakeven_buffer_points: 50
+  min_sl_step_points: 20
+  breather_min: 0.5
+
+  # ── Partial profit booking ─────────────────────────────────
+  # At partial_profit_R (3:1R), close partial_profit_pct% (75%) of the
+  # position at market. The remaining 25% continues with the chandelier trail.
+  # Applies to ALL legs (MKT, L1, L2) on ALL assets.
+  # Fires once per ticket — never double-triggers.
+  # Fallback: if volume is too small to partial close (already at broker minimum),
+  # the position continues in full, with the chandelier trail.
+  partial_profit_R: 3.0
+  partial_profit_pct: 75.0
+
+
+# ------------------------------------------------------------
+#  Per-Asset Overrides
+#
+#  Any key listed under an asset symbol replaces the global
+#  strategy value for that asset only.
+#  Assets not listed here inherit all global strategy params.
+#
+#  Symbol key must match the COPIER symbol (dst_symbol from
+#  symbol_map.yaml — i.e. the symbol as it appears on the
+#  execution account).
+#
+#  GOLD (XAUUSD) — locked from grid stages G1–G4 (27 Feb 2026)
+#  Key findings vs global:
+#    - 1.04pt spread requires wider SL floors (sl_spread_mult=3.0, spread_floor_mult=2.5)
+#    - Post-headline retracements are deeper ([0.45, 0.65] vs [0.35, 0.55])
+#    - Only fast fills are high quality (10 min expiry vs 25 min global)
+#    - Volatility shock lasts ~60s vs ~30s for OIL (breather_min=1.0 vs 0.5)
+#    - Wider chandelier lookback needed for stable trail on choppy GOLD (100 vs 50)
+#    - Slower ATR (period=20) more stable for GOLD noise than fast period=10
+# ------------------------------------------------------------
+asset_overrides:
+
+  XAUUSD: # GOLD — locked parameters from grid stages G1–G4
+    atr_period_sl: 60               # Slow ATR for SL — 60 M1 bars = 1-hour context (GOLD moves faster)
+    atr_period: 20                  # Fast ATR for chandelier trail — G4 confirmed
+    atr_limit_mult: 4.0             # GOLD needs wider base — deeper retracement targets
+    atr_sl_mult: 3.5                # G1: unanimous — global 2.5 too tight for GOLD spread noise
+    sl_spread_mult: 3.0             # G4: unanimous — wider spread floor (SL hits reduced 34 → 12)
+    spread_floor_mult: 2.5          # G4: unanimous — minimum offset must clear GOLD's 1.04pt spread
+    breakeven_buffer_points: 20
+    limit_fracs: [0.40, 0.65]       # G1: GOLD retracements deeper than OIL post-headline
+    limit_expiry_min: 7            # G3/G4: 120 S5 bars × 5s = 600s = 10 min (fast fills only)
+    limit_cancel_after_min: 7      # Aligned to limit_expiry_min
+    breather_min: 1.0               # G2: unanimous — 12 S5 bars × 5s = 60s — GOLD shock lasts longer
+    chand_lb: 100                   # G2/G3: wider lookback for stable trail on choppy GOLD
+    chand_mult: 1.5                 # G2: confirmed same as global — tight trail correct for both
+
+
+# ------------------------------------------------------------
+#  Risk — equity and position sizing
+# ------------------------------------------------------------
+risk:
+  equity_mode: "ACCOUNT"            # ACCOUNT | EQUITY0 | MIN | MAX
+  equity0: 1000.0                   # Reference equity used in EQUITY0 / MIN / MAX modes
+  risk_market: 0.005                # 0.5% of equity risked per MKT leg
+  risk_limit: 0.0025                # 0.25% of equity risked per limit leg (L1, L2)
+

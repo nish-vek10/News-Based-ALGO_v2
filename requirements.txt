@@ -1,0 +1,6 @@
+# requirements.txt
+MetaTrader5
+pyyaml
+python-dotenv
+pandas
+numpy

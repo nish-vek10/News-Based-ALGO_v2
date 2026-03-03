@@ -1,0 +1,7 @@
+{
+  "expiry_supported_by_symbol": {
+    "XAUUSD": false,
+    "US500": false,
+    "XTIUSD": false
+  }
+}

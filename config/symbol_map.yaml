@@ -1,0 +1,7 @@
+# config/symbol_map.yaml
+# SOURCE symbol -> COPIER symbol
+
+SOURCE_TO_COPIER:
+  XAUUSD: XAUUSD
+  XTIUSD: XTIUSD
+  US500:  US500

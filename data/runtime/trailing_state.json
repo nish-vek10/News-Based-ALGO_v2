@@ -1,0 +1,10 @@
+{
+  "last_sl_update_ts_by_ticket": {},
+  "last_trail_attempt_ts_by_ticket": {},
+  "initial_sl_by_ticket": {
+    "1511240522": 5140.98,
+    "1511240842": 6810.86,
+    "1511240947": 74.65
+  },
+  "partial_taken_by_ticket": {}
+}
